@@ -805,6 +805,17 @@ def test_record_outcome_bounds_the_ledger_scan(tmp_path, runs, monkeypatch):
     assert ph.LEDGER_SCAN_WINDOW_SECONDS == 3600 + 60
 
 
+def test_ledger_scan_window_is_anchored_to_the_run_start(tmp_path):
+    assert ph._run_start_epoch(tmp_path / "result.json") is None  # falls back to "now"
+    started = time.time() - 3 * 3600  # record-outcome retried three hours after dispatch
+    (tmp_path / "input.json").write_text("{}", encoding="utf-8")
+    os.utime(tmp_path / "input.json", (started, started))
+    assert ph._run_start_epoch(tmp_path / "result.json") == pytest.approx(started)
+    (tmp_path / "current-run.json").write_text("{}", encoding="utf-8")
+    os.utime(tmp_path / "current-run.json", (started + 5, started + 5))
+    assert ph._run_start_epoch(tmp_path / "result.json") == pytest.approx(started + 5)
+
+
 @pytest.mark.parametrize("planted", ["fifo", "dev_zero_link", "directory"])
 def test_ledger_files_ok_rejects_a_planted_lock_file(tmp_path, deadline, planted):
     ledger = _ledger(tmp_path, CLEAN_ROW)

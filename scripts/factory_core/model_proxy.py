@@ -60,7 +60,10 @@ RAW_ARTIFACT_DIR = pathlib.Path(
 )
 UPSTREAM = os.environ.get("MODEL_PROXY_UPSTREAM", "https://api.anthropic.com")
 PORT = int(os.environ.get("MODEL_PROXY_PORT", "8787"))
-MAX_LEDGER_BYTES = int(os.environ.get("MODEL_PROXY_MAX_BYTES", str(100 * 1024 * 1024)))
+DEFAULT_MAX_LEDGER_BYTES = 100 * 1024 * 1024
+MAX_LEDGER_BYTES = int(os.environ.get("MODEL_PROXY_MAX_BYTES", str(DEFAULT_MAX_LEDGER_BYTES)))
+# The compression swap's wait on the ledger lock (#652 W4); append_ledger's own wait is unbounded.
+LEDGER_SWAP_LOCK_SECONDS = 5
 # No backup count (#652 W9): rotation keeps every generation, numbered and compressed
 # (factory_core/rotation.py); pruning is a manual operator action (docs/configuration.md).
 RAW_ARTIFACT_CAPTURE = os.environ.get("RAW_ARTIFACT_CAPTURE", "false").lower() == "true"
@@ -176,13 +179,20 @@ def _ledger_lock_path() -> pathlib.Path:
 @contextlib.contextmanager
 def _ledger_locked():
     """LOCK_EX on the sidecar lock, waited for without bound: append_ledger's wait (#634),
-    unchanged by #652, which also takes it briefly for the compression swap."""
+    unchanged by #652. The compression swap does not use it (_ledger_swap_locked)."""
     with open(_ledger_lock_path(), "a", encoding="utf-8") as lock_fh:
         fcntl.flock(lock_fh, fcntl.LOCK_EX)
         try:
             yield True
         finally:
             fcntl.flock(lock_fh, fcntl.LOCK_UN)
+
+
+def _ledger_swap_locked():
+    """LOCK_EX on the sidecar lock for the compression swap and recovery removals (#652 W4,
+    W5), given up after LEDGER_SWAP_LOCK_SECONDS so compression tasks cannot pile up in the
+    default executor behind a held lock; the generation is then left plain, still readable."""
+    return rotation.locked(_ledger_lock_path(), timeout=LEDGER_SWAP_LOCK_SECONDS)
 
 
 def append_ledger(row: dict) -> "int | None":
@@ -203,7 +213,7 @@ def compress_ledger_generation(number: int) -> None:
     """Compress ledger generation `number` and run the recovery pass (#652 W3-W5). The ledger
     lock is held only for the brief swap. Never raises; failures are logged."""
     rotation.compress_and_recover(LEDGER_PATH, number, threshold=MAX_LEDGER_BYTES,
-                                  lock=_ledger_locked)
+                                  lock=_ledger_swap_locked)
 
 
 def post_seq_ledger(row: dict) -> None:

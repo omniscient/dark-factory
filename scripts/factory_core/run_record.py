@@ -961,8 +961,10 @@ class _AbandonedGeneration(Exception):
 
 
 def _generation_bound() -> int:
-    # A real generation is at most the rotation threshold plus one row (#652 R3, W6).
-    return 2 * model_proxy.MAX_LEDGER_BYTES
+    # A real generation is at most the rotation threshold plus one row (#652 R3, W6). Never
+    # below the default threshold's bound: generations rotated before an operator lowered
+    # MODEL_PROXY_MAX_BYTES (and the legacy 100 MiB backups) must still be read.
+    return 2 * max(model_proxy.MAX_LEDGER_BYTES, model_proxy.DEFAULT_MAX_LEDGER_BYTES)
 
 
 def _open_ledger_snapshot(ledger_path: pathlib.Path, since_epoch) -> list:

@@ -669,6 +669,7 @@ def test_oversized_gz_is_abandoned(tmp_path, monkeypatch, capsys):
     import tracemalloc
     from factory_core import model_proxy as mp
     monkeypatch.setattr(mp, "MAX_LEDGER_BYTES", 100_000)  # bound: 200,000 decompressed bytes
+    monkeypatch.setattr(mp, "DEFAULT_MAX_LEDGER_BYTES", 100_000)
     ledger = tmp_path / "request-ledger.jsonl"
     ledger.write_text(json.dumps(_ledger_row("run-1", in_tok=1)) + "\n")
     _write_generation(tmp_path, "request-ledger.jsonl.2", [_ledger_row("run-1", in_tok=2)])
@@ -690,6 +691,20 @@ def test_oversized_gz_is_abandoned(tmp_path, monkeypatch, capsys):
     assert sorted(r["gen_ai.usage.input_tokens"] for r in rows) == [1, 2]  # the forged one adds nothing
     assert peak < 5 * 1024 * 1024
     assert capsys.readouterr().err.count("factory-rotation: abandoned ") == 1
+
+
+@pytest.mark.parametrize("name", ["request-ledger.jsonl.1", "request-ledger.jsonl.1.gz"])
+def test_a_lowered_threshold_still_reads_older_generations(tmp_path, monkeypatch, name):
+    from factory_core import model_proxy as mp
+    monkeypatch.setattr(mp, "MAX_LEDGER_BYTES", 1_000)  # the operator lowered it after rotating
+    ledger = tmp_path / "request-ledger.jsonl"
+    ledger.write_text(json.dumps(_ledger_row("run-1", in_tok=1)) + "\n")
+    old = [_ledger_row("run-1", in_tok=2)] + [dict(_ledger_row("run-2"), pad="x" * 500)] * 20
+    _write_generation(tmp_path, name, old)
+    assert sum(len(json.dumps(r)) for r in old) > 2 * mp.MAX_LEDGER_BYTES
+    rows, available = rr._read_ledger_rows("run-1", ledger)
+    assert available is True
+    assert sorted(r["gen_ai.usage.input_tokens"] for r in rows) == [1, 2]
 
 
 @pytest.mark.parametrize("where", ["gz", "plain", "live"])

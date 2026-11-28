@@ -1,5 +1,6 @@
 import asyncio
 import copy
+import fcntl
 import gzip
 import json
 import os
@@ -356,6 +357,60 @@ def test_stalled_generation_is_compressed_by_the_next_rotation(tmp_path, monkeyp
                                 "request-ledger.jsonl.2.gz", "request-ledger.jsonl.lock"]
     rows, _ = rr._read_ledger_rows("run-1", path)
     assert len(rows) == 5
+
+
+@pytest.mark.parametrize("planted", [b"not a gzip file", "truncated"])
+def test_a_planted_gz_never_costs_the_plain_generation(tmp_path, monkeypatch, planted):
+    path = _small_ledger(tmp_path, monkeypatch)
+    content = b'{"run_id": "run-1"}\n' * 4
+    plain = tmp_path / "request-ledger.jsonl.1"
+    plain.write_bytes(content)
+    gz = tmp_path / "request-ledger.jsonl.1.gz"
+    gz.write_bytes(gzip.compress(content)[:-6] if planted == "truncated" else planted)
+    before = gz.read_bytes()
+    mp.compress_ledger_generation(1)  # the swap finds .1.gz already there
+    assert plain.read_bytes() == content and gz.read_bytes() == before
+    _over_threshold(path)
+    assert _append_and_compress({"run_id": "run-1"}) == 2  # and so does the recovery pass
+    assert plain.read_bytes() == content and gz.read_bytes() == before
+    assert not list(tmp_path.glob("*.gz.tmp.*"))
+
+
+def test_compression_temporary_looks_fresh_until_the_swap(tmp_path, monkeypatch):
+    _small_ledger(tmp_path, monkeypatch)
+    plain = tmp_path / "request-ledger.jsonl.1"
+    plain.write_bytes(b'{"run_id": "run-1"}\n')
+    old = time.time() - 2 * rotation.STALE_TEMPORARY_SECONDS  # a legacy generation (W8)
+    os.utime(plain, (old, old))
+    seen = []
+
+    def lock():
+        # Another writer's recovery pass could take the lock at this moment: no temporary may
+        # look older than STALE_TEMPORARY_SECONDS, or that pass would remove it.
+        seen.extend(os.lstat(t).st_mtime for t in rotation.temporaries(mp.LEDGER_PATH))
+        return rotation.locked(mp._ledger_lock_path(), timeout=1)
+
+    rotation.compress_and_recover(mp.LEDGER_PATH, 1, threshold=mp.MAX_LEDGER_BYTES, lock=lock)
+    assert seen and min(seen) > time.time() - rotation.STALE_TEMPORARY_SECONDS
+    gz = tmp_path / "request-ledger.jsonl.1.gz"
+    assert not plain.exists() and abs(gz.stat().st_mtime - old) < 1  # since_epoch still applies
+
+
+def test_compression_swap_gives_up_on_a_held_ledger_lock(tmp_path, monkeypatch, capsys):
+    _small_ledger(tmp_path, monkeypatch)
+    monkeypatch.setattr(mp, "LEDGER_SWAP_LOCK_SECONDS", 0.2)
+    plain = tmp_path / "request-ledger.jsonl.1"
+    plain.write_bytes(b'{"run_id": "run-1"}\n')
+    capsys.readouterr()
+    with open(mp._ledger_lock_path(), "a") as holder:
+        fcntl.flock(holder, fcntl.LOCK_EX)  # another writer holds the lock
+        worker = threading.Thread(target=mp.compress_ledger_generation, args=(1,), daemon=True)
+        worker.start()
+        worker.join(10)
+        assert not worker.is_alive()  # a compression task never waits without bound
+    assert plain.exists() and not (tmp_path / "request-ledger.jsonl.1.gz").exists()
+    assert not list(tmp_path.glob("*.gz.tmp.*"))
+    assert "the lock was not taken for the swap" in capsys.readouterr().err
 
 
 def test_recovery_compresses_at_most_two_generations_per_rotation(tmp_path, monkeypatch):

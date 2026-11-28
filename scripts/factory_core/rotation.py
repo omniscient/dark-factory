@@ -211,11 +211,24 @@ def _unlink_quietly(path) -> None:
         log(f"could not remove {path}: {exc.strerror or exc}")
 
 
-def _is_regular(path) -> bool:
+def _gz_matches(gz, size: int) -> bool:
+    """True when gz is a regular gzip file whose trailer records `size` uncompressed bytes
+    (ISIZE, mod 2**32): the check before a plain generation is removed in favour of a .gz this
+    call did not create. A planted, truncated or foreign .gz fails it and the plain file stays."""
+    opened = open_regular(gz)
+    if opened is None:
+        return False
+    fd, info = opened
     try:
-        return stat.S_ISREG(os.lstat(path).st_mode)
+        if info.st_size < 18:  # a gzip header and trailer alone are 18 bytes
+            return False
+        return (os.pread(fd, 2, 0) == b"\x1f\x8b"
+                and int.from_bytes(os.pread(fd, 4, info.st_size - 4), "little")
+                == size & 0xFFFFFFFF)
     except OSError:
         return False
+    finally:
+        os.close(fd)
 
 
 def _write_gz(src_fd: int, dst_fd: int) -> None:
@@ -250,8 +263,6 @@ def _compress(path: Path, number: int, threshold: int, lock) -> bool:
             try:
                 _write_gz(src_fd, dst_fd)
                 os.fsync(dst_fd)
-                # Keep the plain file's mtime so run_record's since_epoch filter still applies.
-                os.utime(dst_fd, ns=(info.st_atime_ns, info.st_mtime_ns))
             finally:
                 os.close(dst_fd)
         except BaseException:
@@ -259,19 +270,30 @@ def _compress(path: Path, number: int, threshold: int, lock) -> bool:
             raise
     finally:
         os.close(src_fd)
-    # W4: the swap takes the lock again, briefly. An existing .gz is never replaced.
+    # W4: the swap takes the lock again, briefly. An existing .gz is never replaced, and the
+    # plain file goes only for a .gz this call linked or one whose trailer matches its size.
     with lock() as held:
         if not held:
             _unlink_quietly(temporary)
             log(f"left {plain} uncompressed: the lock was not taken for the swap")
             return True
+        linked = False
         if not os.path.lexists(gz):
             try:
                 os.link(temporary, gz, follow_symlinks=False)
+                linked = True
             except OSError as exc:
                 log(f"could not link {gz}: {exc.strerror or exc}")
+        if linked:
+            # Keep the plain file's mtime so run_record's since_epoch filter still applies. Set
+            # only now: an old mtime on the temporary would let another writer's recovery pass
+            # take it for stale and remove it mid-write.
+            try:
+                os.utime(gz, ns=(info.st_atime_ns, info.st_mtime_ns), follow_symlinks=False)
+            except OSError as exc:
+                log(f"could not set the mtime of {gz}: {exc.strerror or exc}")
         _unlink_quietly(temporary)
-        if _is_regular(gz):
+        if linked or _gz_matches(gz, info.st_size):
             _unlink_quietly(plain)
     return True
 
@@ -280,9 +302,10 @@ def _recover(path: Path, created: int, threshold: int, lock) -> None:
     """W5, the recovery pass. Compresses up to RECOVERY_PER_ROTATION other plain generations
     that have no .gz (a writer was killed between rotating and swapping), highest number
     first; an entry skipped under W6 does not count. Then, under the lock, it removes each
-    plain generation whose .gz is a regular file, and every temporary older than
-    STALE_TEMPORARY_SECONDS. A planted non-regular .gz keeps its plain generation in place
-    (readers prefer plain) and is not retried."""
+    plain generation whose .gz is a regular gzip file recording the plain file's size
+    (_gz_matches), and every temporary older than STALE_TEMPORARY_SECONDS. A planted, truncated
+    or non-regular .gz keeps its plain generation in place (readers prefer plain) and is not
+    retried."""
     found = generations(path)
     done = 0
     for number in sorted(found, reverse=True):
@@ -297,7 +320,13 @@ def _recover(path: Path, created: int, threshold: int, lock) -> None:
         if not held:
             return
         for forms in generations(path).values():
-            if "plain" in forms and "gz" in forms and _is_regular(forms["gz"]):
+            if "plain" not in forms or "gz" not in forms:
+                continue
+            try:
+                plain = os.lstat(forms["plain"])
+            except OSError:
+                continue
+            if stat.S_ISREG(plain.st_mode) and _gz_matches(forms["gz"], plain.st_size):
                 _unlink_quietly(forms["plain"])
         for temporary in temporaries(path):
             try:
