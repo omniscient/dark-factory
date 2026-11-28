@@ -481,6 +481,22 @@ def read_result(path):
 
 # --- run record (scheduler, the only writer) ----------------------------------------------
 
+def _run_start_epoch(result_file):
+    """The run's own start time, read from current-run.json's or input.json's mtime in
+    result_file's directory (the scheduler writes both near dispatch, before the container
+    runs), or None when neither stat succeeds. Anchoring the ledger scan window here instead
+    of to time.time() keeps it correct even when record-outcome runs or is retried long after
+    the run started (#652 follow-up): "now" drifts with the retry, the run's own start does
+    not."""
+    directory = Path(result_file).parent
+    for name in ("current-run.json", "input.json"):
+        try:
+            return os.stat(directory / name).st_mtime
+        except OSError:
+            continue
+    return None
+
+
 def _is_cli_preflight(row):
     """The pinned CLI's HEAD /api/hello, which the local adapter refuses before any outbound
     call. It is not a model request, so it is kept out of model_dispatch and counted apart."""
@@ -608,7 +624,8 @@ def record_outcome(*, run_id, issue, head_sha, result_file, ledger_path, forced_
     from factory_core import run_record
     result_state, result = read_result(result_file)
     try:
-        since_epoch = time.time() - LEDGER_SCAN_WINDOW_SECONDS
+        run_start = _run_start_epoch(result_file)
+        since_epoch = (run_start if run_start is not None else time.time()) - LEDGER_SCAN_WINDOW_SECONDS
         if ledger_files_ok(ledger_path, since_epoch=since_epoch):
             rows, available = _read_ledger_rows_bounded(run_id, Path(ledger_path),
                                                         since_epoch=since_epoch)
