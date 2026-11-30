@@ -8,6 +8,7 @@ description: >
   factory, to approve gates, to "push things to the finish line", or after a long gap ("what
   now", "status"). Side-effecting (labels, board, merges), so it is user-invoked only.
 disable-model-invocation: true
+model: claude-opus-5-5
 user-invocable: true
 allowed-tools: Read, Grep, Glob, Monitor, Agent, Artifact, ListAgents, SendMessage,
   Bash(bash .claude/skills/operator/scripts/status.sh:*),
