@@ -276,10 +276,10 @@ last non-blank line, found with a heading scan that skips `#` lines inside code 
 | E6 | 536 | `:176-230` | refine Phase 5 step 7 (memory) | `7. Append memory entries to .archon/memory/:` | rewritten (accepted) | `commands/dark-factory-refine.md:176-230` |
 | E7 | 537 | `:232-298` | refine Phase 6 PUBLISH | `## Phase 6: PUBLISH` | rewritten (accepted) | `commands/dark-factory-refine.md:232-298` |
 | E8 | 548 | `:56-133` | plan Phase 1 LOAD incl. draft resume and the "not a resume signal" note | `## Phase 1: LOAD` | rewritten (corrected): next heading at L139, so the phase is 56-137. Blame 6968a40: Phase 2 then started at L135, so this is drift +4 | `commands/dark-factory-plan.md:56-137` |
-| E9 | 555 | `:135-196` | plan Phase 2 PLAN WRITING incl. draft checkpoint | ``A finished plan already under `docs/superpowers/plans/` …`` (still Phase 1) | rewritten (corrected): heading L139, next `##` at L214, so 139-212. Drift since 6968a40 | `commands/dark-factory-plan.md:139-212` |
+| E9 | 555 | `:135-196` | plan Phase 2 PLAN WRITING incl. draft checkpoint | ``A finished plan already under `docs/superpowers/plans/` …`` (still Phase 1) | rewritten (corrected): heading L139, next `##` at L214, so 139-212. Blame 6968a40: there, Phase 2 was L135–196 (heading L135, Phase 3 at L198), so this is drift (+4 at the start; Phase 2 has since grown) | `commands/dark-factory-plan.md:139-212` |
 | E10 | 561 | `:198-255` | plan Phase 3 ARCHITECT REVIEW | `Re-run this block unchanged immediately before each needs-discussion exit` (Phase 2) | rewritten (corrected): heading L214, next `##` at L273, so 214-271. Drift +16 | `commands/dark-factory-plan.md:214-271` |
-| E11 | 564 | `:257-378` | plan Phase 3.5 CONFORMANCE REVIEW | `it picks up the revision from step 1 automatically …` (Phase 3) | rewritten (corrected): heading L273, next heading L413, so 273-411 | `commands/dark-factory-plan.md:273-411` |
-| E12 | 570 | `:380-502` | plan Phase 4 PUBLISH | `SHADOW_SEVERITY: <value>` (Phase 3.5 body) | rewritten (corrected): heading L413 to EOF L545. Drift +33 | `commands/dark-factory-plan.md:413-545` |
+| E11 | 564 | `:257-378` | plan Phase 3.5 CONFORMANCE REVIEW | `it picks up the revision from step 1 automatically …` (Phase 3) | rewritten (corrected): heading L273, next heading L413, so 273-411. Blame 6968a40: there, Phase 3.5 ran from L257 to L378 (`g. Parse verdict again`), with Phase 4 at L380, so this is drift (+16 at the start, +33 at the end) | `commands/dark-factory-plan.md:273-411` |
+| E12 | 570 | `:380-502` | plan Phase 4 PUBLISH | `SHADOW_SEVERITY: <value>` (Phase 3.5 body) | rewritten (corrected): heading L413 to EOF L545. Blame 6968a40: `## Phase 4: PUBLISH` was at L380 and the file had 502 lines, so this is drift +33 | `commands/dark-factory-plan.md:413-545` |
 | E13 | 585 | `:54-99` | implement Phase 1 LOAD | `## Phase 1: LOAD` | rewritten (accepted) | `commands/dark-factory-implement.md:54-99` |
 | E14 | 588 | `:101-110` | implement Phase 2 checklist into `plan.md` | `## Phase 2: PLAN` | rewritten (accepted) | `commands/dark-factory-implement.md:101-110` |
 | E15 | 590 | `:112-130` | implement Scope Discipline | `### Scope Discipline` | rewritten (accepted) | `commands/dark-factory-implement.md:112-130` |
@@ -296,7 +296,7 @@ last non-blank line, found with a heading scan that skips `#` lines inside code 
 
 | # | Doc line | Span | Continued file (certain because) | Claimed thing | Text found at cited lines | Action | Final citation |
 |---|---|---|---|---|---|---|---|
-| F1 | 785 | `:59-62` | conformance: D2 head at L782; `conformance.md` in between is an artifact | step 1: `conformance.enabled` false → SKIPPED, stop | L59 ``1. Read `.claude/skills/refinement/config.yaml` …`` (separate step) | rewritten (corrected): the check is L60-62 | `commands/dark-factory-conformance.md:60-62` |
+| F1 | 785 | `:59-62` | conformance: D2 head at L782; `conformance.md` in between is an artifact | step 1: `conformance.enabled` false → SKIPPED, stop | L59 ``1. Read `.claude/skills/refinement/config.yaml` …`` (separate step) | rewritten (corrected): the check is L60-62. Blame b366b43: L59 already held the read-config step there, so this is not drift; the range always included that separate step | `commands/dark-factory-conformance.md:60-62` |
 | F2 | 788 | `:80-140` | conformance (`refinement-status.md` is an artifact) | Phase 2 LOCATE SPEC | L80 blank; L81 `## Phase 2: LOCATE SPEC` | rewritten (corrected): L81 to the closing fence at L141. Drift +1 since b366b43 | `commands/dark-factory-conformance.md:81-141` |
 | F3 | 791 | `:144-220` | conformance (`diff_rank.py` L144-220 is unrelated) | Step 3.0 diff build + fmt filter + ranking | L144 blank; L145 `### Step 3.0 — Pre-triage…` | rewritten (corrected): L145-221. Drift +1 | `commands/dark-factory-conformance.md:145-221` |
 | F4 | 795 | `:293-340` | conformance (the only other path is under `/opt/`) | step 4 opus reviewer + step 5a shadow | L293 blank; L294 `4. Spawn a conformance reviewer subagent…` | rewritten (corrected): L294-341. Written one line early at 0dbdaf5 | `commands/dark-factory-conformance.md:294-341` |
@@ -311,7 +311,7 @@ last non-blank line, found with a heading scan that skips `#` lines inside code 
 | F13 | 871 | `:170-200` | docs-conformance (`doc-impact.md` is an artifact) | Phase 3 REVIEW | `## Phase 3: REVIEW` | rewritten (accepted) | `commands/dark-factory-docs-conformance.md:170-200` |
 | F14 | 872 | `:202-246` | docs-conformance | Phase 4–5 verdict | `## Phase 4–5: PARSE THE VERDICT AND WRITE IT` | rewritten (accepted) | `commands/dark-factory-docs-conformance.md:202-246` |
 | F15 | 881 | `:248-308` | docs-conformance | Phase 6 ON BLOCKED | ``## Phase 6: ON BLOCKED — branch on `docs_conformance.mode` `` | rewritten (accepted) | `commands/dark-factory-docs-conformance.md:248-308` |
-| F16 | 936 | `:52-55` | code-review: D3 head at L933 | `code_review.enabled` false → SKIPPED | L52 ``1. Read the `code_review` block …`` (separate step) | rewritten (corrected): the check is L53-55 | `commands/dark-factory-code-review.md:53-55` |
+| F16 | 936 | `:52-55` | code-review: D3 head at L933 | `code_review.enabled` false → SKIPPED | L52 ``1. Read the `code_review` block …`` (separate step) | rewritten (corrected): the check is L53-55. Blame 19393ed: L52 held the read-config step there too, so this is not drift; the range always included that separate step | `commands/dark-factory-code-review.md:53-55` |
 | F17 | 937 | `:67-72` | code-review | step 9 `PR_NUM`; empty → ERROR, exit 0 | ``9. Determine `PR_NUM`:`` | rewritten (accepted) | `commands/dark-factory-code-review.md:67-72` |
 | F18 | 938 | `:104-128` | code-review | Phase 2 DIFF | `## Phase 2: DIFF` | rewritten (accepted) | `commands/dark-factory-code-review.md:104-128` |
 | F19 | 940 | `:135-156` (part 1) | code-review | empty-diff PASS / zero-content guards | `if [ ! -s "$ARTIFACTS_DIR/review_diff.txt" ]; then` | rewritten (accepted) | `commands/dark-factory-code-review.md:135-156,325-374` |
@@ -345,11 +345,12 @@ Every command runs from the repo root of the `feat/issue-666-*` checkout.
 
 ```bash
 git merge-base --is-ancestor c7ebf5b HEAD && echo "baseline reachable"
-git diff --stat c7ebf5b HEAD -- commands/ scripts/docs_refs_check.py docs/configuration.md docs/features.md docs/run-lifecycle.md docs/.citation-lock.yaml
+git diff --stat c7ebf5b "$(git merge-base origin/main HEAD)" -- commands/ scripts/docs_refs_check.py docs/configuration.md docs/features.md docs/run-lifecycle.md docs/.citation-lock.yaml
 ```
 
-Expected: `baseline reachable`, and **no diff output**. If the diff is not empty, main moved
-after this plan was written:
+Expected: `baseline reachable`, and **no diff output**. The diff runs against the
+merge-base, so this run's own commits on a resume never count as drift. If the diff is not
+empty, main moved after this plan was written:
 
 - for every changed `commands/<file>.md`, re-audit each table row that targets that file
   with the issue's four steps, and update the row's edit or accept before applying it;
@@ -1017,11 +1018,12 @@ grep -c '^  - doc' docs/.citation-lock.yaml
 
 Expected: both runs pass and nothing is updated; then `141`.
 
-- [ ] **Step 5: Commit** (pushed in Task 8).
+- [ ] **Step 5: Commit and push.**
 
 ```bash
 git add docs/run-lifecycle.md docs/.citation-lock.yaml
 git commit -m "docs(#666): rewrite run-lifecycle.md D3/D4 and findings 11-12 bare spans"
+timeout 30 git push -u origin HEAD || echo "WARN: push failed; continuing on the local commit"
 ```
 
 ### Task 8: Final gates, report and push
