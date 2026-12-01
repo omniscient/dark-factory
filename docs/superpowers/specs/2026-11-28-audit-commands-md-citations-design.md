@@ -1,5 +1,7 @@
 # Audit the `commands/*.md` line citations locked at seed by #662
 
+Revised: 2026-11-30 (operator amendment after spec-gate review)
+
 **Issue:** #666
 
 ## Overview / Problem statement
@@ -17,14 +19,16 @@ Spot-checks against current `main` in this refinement confirm the issue's claim 
 citations were already wrong at seed time:
 
 - `docs/configuration.md:148` (the `conformance.shadow_model` row) cites
-  `commands/dark-factory-plan.md:274-276`; those lines today are inside the
-  `render-prompt` memory-context block, not the shadow-model resolution the sentence
-  describes.
-- `docs/run-lifecycle.md:730` and `docs/features.md:129` both cite
-  `commands/dark-factory-conformance.md:208`/`:210` for budget-enforcement /
-  diff-ranking consumers; `commands/dark-factory-conformance.md:200-215` today holds the
-  diff-rank invocation block and an annotation-ordering note, not obviously either
-  claimed consumer line.
+  `commands/dark-factory-plan.md:274-276`; those lines today are the Phase 3.5
+  preamble (blank / "Read the `conformance` block ..." / blank). The shadow-model
+  resolution the sentence describes (`ROOT=`, `SHADOW_MODEL_DEFAULT=`,
+  `SHADOW_MODEL_PIN=`) is at `commands/dark-factory-plan.md:290-292`, as the issue says.
+- `docs/run-lifecycle.md:680` and `docs/features.md:127` cite
+  `commands/dark-factory-conformance.md:208` as the budget-caps consumer, and
+  `docs/features.md:129` cites `:210` as the diff-ranking call. Line 208 today is the
+  `RANK_IN=$(mktemp ...)` line and 210 the `printf` into it; the caps-file source is at
+  `:209` and the `diff_rank.py` call at `:211`, both one line off. (`docs/run-lifecycle.md:730`
+  is a different citation, `commands/dark-factory-plan.md:238-252`, from the issue's table.)
 
 This ticket re-derives every seeded entry by content (not just by range), corrects or
 drops what is wrong, and converts the 31 bare continuation spans that follow a
@@ -60,10 +64,13 @@ against the shared lock file.
    not unique within its target file (a blank line, a lone `{`, a lone `fi`, etc.) must
    be widened to a range that *is* unique in that file, so a future `--rederive` can
    relocate it without needing `--base`.
-4. **Keep the pre-#551 notes honest.** Where `docs/run-lifecycle.md` carries a
-   `(... pre-#551 line numbers)` aside next to a citation, remove the aside once that
-   citation is corrected and now points at current line numbers; leave it only where the
-   citation still intentionally describes the pre-#551 layout.
+4. **Keep the pre-#551 notes honest.** A citation carrying a `(... pre-#551 line
+   numbers)` / `(..., pre-#551)` aside in `docs/run-lifecycle.md` (today `:1355` and
+   `:1366`, into `commands/dark-factory-validate.md`) describes content that #551 moved or
+   removed, so it cannot be `--accept`ed as-is. Either correct it to the content's current
+   location (exactly one place, per requirement 1) or drop it to path-only per the "any
+   doubt" branch; in both cases remove the aside, and list each in the PR body. Never
+   `--accept` a citation known not to match its sentence.
 5. **Execution strategy (from Q&A):** one sequential pass, docs in the order
    `docs/configuration.md` → `docs/features.md` → `docs/run-lifecycle.md`, with the
    implementing agent as the sole writer of both the docs and the lock file. Do not fan
@@ -101,6 +108,14 @@ against the shared lock file.
     docs/scheduler.md docs/features.md docs/configuration.md` exits 0, with zero
     `seeded: true` entries remaining and no bare span left following a `commands/*.md`
     citation.
+11. **Every new lock entry is an audited `--accept`.** The exit condition alone can pass
+    over unaudited citations: `--rederive`'s "new prose" branch
+    (`scripts/docs_refs_check.py:739-742`) locks every unlocked citation, unseeded,
+    without anyone reading it. So every lock entry key present after this PR and absent
+    before it (diff the `(doc, target, lines)` keys of `docs/.citation-lock.yaml` between
+    the merge-base and HEAD) must match a row of the plan's audit table whose action is
+    "accepted" or "corrected to" and for which `--accept` was run. Any key without such a
+    row fails the ticket.
 
 ## Architecture / Approach
 
@@ -114,10 +129,19 @@ No code changes. The "architecture" here is the implement-phase execution plan:
    (expected close to 80 + 31, per requirement 1, but re-derived rather than assumed).
 2. **Audit loop, per doc, in order (configuration.md, features.md, run-lifecycle.md):**
    for each entry/span in that doc, apply the three-way test from requirements 1–3,
-   editing the doc in place and calling `--accept` (or, for a dropped citation,
-   `--rederive` to clear the orphan) as each item resolves. Optionally delegate the
+   editing the doc in place as each item resolves. Optionally delegate the
    "search + blame" sub-step to a read-only subagent per requirement 5; the parent
-   applies the result.
+   applies the result. Lock mechanics, in this order:
+   - `--accept` each new or corrected citation (including rewritten bare spans) before
+     any `--rederive`. `--accept` adds the new key but never removes the old one
+     (`scripts/docs_refs_check.py:806-812`), so a corrected citation leaves its old
+     entry behind, still `seeded: true`, and `check()` reports it as "no longer cited".
+     Running `--rederive` while a corrected citation is still unaccepted and its orphan
+     is in the same (doc, target) group fails with "is not the locked content"
+     (`:723-737`).
+   - Then run `--rederive` (no `--base`) once on the doc to delete the orphaned entries
+     of corrected and dropped citations, and confirm the seeded count fell by the
+     expected number (the doc's corrected + dropped + accepted-in-place items).
 3. **Commit per doc (or per ~10 items within a doc)**, per requirement 6, and push.
 4. **Final verification**, once all three docs are done:
    `python scripts/docs_refs_check.py docs/run-lifecycle.md docs/scheduler.md
@@ -129,13 +153,12 @@ No code changes. The "architecture" here is the implement-phase execution plan:
 6. **`git diff --stat`** against the merge-base must show only the three docs and the
    lock file (acceptance criterion; also requirement 9).
 
-No memory entry is warranted from this refinement pass (see Phase 5 write-bar check
-below) — the one architectural call this round made (sequential, parent-only writes
-against the shared lock) is already captured as a requirement in this spec and in the
-issue itself, and does not generalize beyond "a phase that must serialize writes to one
-shared, whole-file-rewritten artifact," which is not a recurring enough pattern yet to
-warrant its own memory entry distinct from the existing reviewer-subagent-pattern
-entries already visible in the commands themselves.
+## Verification
+
+No new tests: the change is docs and lock only. The gate is the existing CI step
+`.github/workflows/ci.yml:71`, which runs `python scripts/docs_refs_check.py` on the
+four reference docs; it is pure Python and also runs on the Windows host. No `tests/*.sh`
+script is involved. Requirement 11's key diff is checked by hand against the plan table.
 
 ## Alternatives considered
 
@@ -170,8 +193,10 @@ entries already visible in the commands themselves.
   the issue was filed (2026-11-28).
 - The exact counts (80 seeded entries, 31 bare spans, the basename-form breakdown) are
   as measured by the issue author at a stated commit; this spec treats them as
-  expectations to re-derive at plan/implement time (requirement 10's inventory step),
+  expectations to re-derive at plan/implement time (Architecture step 1's inventory),
   not as fixed targets to hit exactly.
+- The counts are recounted at implement time (origin/main c7ebf5b already shows 31/28/21
+  entries for configuration/features/run-lifecycle, not 30/28/22).
 
 ## Assumptions (flagged)
 
