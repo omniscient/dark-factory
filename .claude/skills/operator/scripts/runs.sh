@@ -3,7 +3,7 @@
 #   runs.sh recent [N]        last N run records (issue, intent, status, duration, cost, hot nodes)
 #   runs.sh issue N           every run record for issue N, newest first
 #   runs.sh live [container]  DAG node progress of a live run container (default: the first one)
-#   runs.sh transcript <c>    copy the phase agent's transcript OUT of a live container (it is --rm:
+#   runs.sh transcript <c>    copy every transcript (phase agents + subagents) OUT of a live container (it is --rm:
 #                             gone on exit) to $DF_OUT (default ./run-transcripts/<container>/)
 # Run records live at $DF_STATE_DIR/run-records/*.json inside the scheduler container
 # (per-node tokens/cost/duration: "agent bailed early" vs "worked but did not commit").
@@ -25,9 +25,12 @@ case "$cmd" in
     docker logs "$c" 2>&1 | python "$PY" nodes | tail -40 ;;
   transcript)
     c=${2:?container name}; out="${DF_OUT:-./run-transcripts/$c}"; mkdir -p "$out"
-    docker exec "$c" sh -c 'ls -S /home/factory/.claude/projects/*/*.jsonl 2>/dev/null | head -3' | while read -r f; do
-      docker cp "$c:$f" "$out/" && echo "copied $f -> $out/"
-    done
-    echo "largest file = the phase agent; assistant text/tool_use blocks are under message.content" ;;
+    # The whole projects tree: each node's session <id>.jsonl AND its subagents
+    # (<id>/subagents/*.jsonl: architect, conformance, shadow reviewers), which a plan run's
+    # cost is split across. Copy before the container exits.
+    MSYS_NO_PATHCONV=1 docker cp "$c:/home/factory/.claude/projects" "$out/" \
+      && echo "copied /home/factory/.claude/projects -> $out/projects"
+    python "$PY" transcripts "$out/projects"
+    echo "largest top-level file = the phase agent; assistant text/tool_use blocks are under message.content" ;;
   *) sed -n '2,9p' "$0"; exit 2 ;;
 esac
